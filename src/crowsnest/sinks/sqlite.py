@@ -42,8 +42,16 @@ def _json(value: Any) -> str:
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
 
 
+# Generated columns need 3.31; JSON is via json_extract() (not ->>, which needs 3.38)
+# so stock Ubuntu 22.04 (3.37) and RHEL 9 (3.34) work.
+MIN_SQLITE = (3, 31, 0)
+
+
 def connect(path: Path | str) -> sqlite3.Connection:
     """Open (and create or upgrade) a Crowsnest database."""
+    if sqlite3.sqlite_version_info < MIN_SQLITE:
+        need = ".".join(map(str, MIN_SQLITE))
+        raise RuntimeError(f"crowsnest needs SQLite >= {need}, found {sqlite3.sqlite_version}")
     path = Path(path)
     if not path.exists():  # objects may reveal internals: owner-only by default
         path.touch(mode=0o600)
@@ -167,7 +175,7 @@ class SQLiteSink:
             node_count, provider = c.execute(
                 """
                 SELECT count(*),
-                       (SELECT derived ->> '$.provider' FROM objects
+                       (SELECT json_extract(derived, '$.provider') FROM objects
                          WHERE cluster = :c AND api_group = '' AND kind = 'Node'
                          GROUP BY 1 ORDER BY count(*) DESC LIMIT 1)
                   FROM objects WHERE cluster = :c AND api_group = '' AND kind = 'Node'

@@ -60,8 +60,8 @@ CREATE TABLE IF NOT EXISTS objects (
     scan_id      INTEGER NOT NULL,
     scanned_at   TEXT NOT NULL,
     -- hot fields, extracted on the fly
-    phase        TEXT GENERATED ALWAYS AS (body ->> '$.status.phase') VIRTUAL,
-    node_name    TEXT GENERATED ALWAYS AS (body ->> '$.spec.nodeName') VIRTUAL,
+    phase        TEXT GENERATED ALWAYS AS (json_extract(body, '$.status.phase')) VIRTUAL,
+    node_name    TEXT GENERATED ALWAYS AS (json_extract(body, '$.spec.nodeName')) VIRTUAL,
     PRIMARY KEY (cluster, uid)
 );
 

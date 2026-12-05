@@ -7,12 +7,23 @@ instead of handing them to a local sink.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-from enum import StrEnum
+from datetime import datetime, timezone
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
+
+UTC = timezone.utc  # datetime.UTC is 3.11+
+
+
+class StrEnum(str, Enum):
+    """enum.StrEnum (3.11+) for 3.10: members are str and format as their value."""
+
+    def __str__(self) -> str:
+        return self.value
+
+    __format__ = str.__format__
 
 
 def utcnow() -> datetime:

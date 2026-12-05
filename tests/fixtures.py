@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import itertools
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
+
+from crowsnest.model import UTC
 
 NOW = datetime(2026, 12, 5, 12, 0, 0, tzinfo=UTC)
 _uids = itertools.count(1)

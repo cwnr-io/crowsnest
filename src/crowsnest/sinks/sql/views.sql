@@ -9,11 +9,11 @@
 CREATE VIEW v_cluster_dims AS
 SELECT
     name                       AS cluster,
-    labels ->> '$.environment' AS environment,
-    labels ->> '$.region'      AS region,
-    labels ->> '$.zone'        AS zone,
-    labels ->> '$.ecosystem'   AS ecosystem,
-    labels ->> '$.kind'        AS cluster_kind,
+    json_extract(labels, '$.environment') AS environment,
+    json_extract(labels, '$.region') AS region,
+    json_extract(labels, '$.zone') AS zone,
+    json_extract(labels, '$.ecosystem') AS ecosystem,
+    json_extract(labels, '$.kind') AS cluster_kind,
     k8s_version
 FROM clusters;
 
@@ -42,9 +42,9 @@ FROM (
         o.name,
         i.role,
         CASE o.kind
-            WHEN 'Pod'     THEN o.derived ->> '$.status'
-            WHEN 'Node'    THEN o.derived ->> '$.status'
-            WHEN 'Service' THEN o.body ->> '$.spec.type'
+            WHEN 'Pod'     THEN json_extract(o.derived, '$.status')
+            WHEN 'Node'    THEN json_extract(o.derived, '$.status')
+            WHEN 'Service' THEN json_extract(o.body, '$.spec.type')
             ELSE o.ready
         END          AS status,
         o.node_name  AS node,
@@ -64,46 +64,46 @@ FROM (
         p.cluster,
         p.namespace,
         p.name,
-        p.derived ->> '$.status'                               AS status,
+        json_extract(p.derived, '$.status')                    AS status,
         p.phase,
-        (p.derived ->> '$.ready_containers') || '/' || (p.derived ->> '$.total_containers') AS ready,
-        p.derived ->> '$.ready_containers'                     AS ready_containers,
-        p.derived ->> '$.total_containers'                     AS total_containers,
-        p.derived ->> '$.restarts'                             AS restarts,
-        p.derived ->> '$.last_restart_at'                      AS last_restart_at,
-        p.derived ->> '$.last_termination_reason'              AS last_termination_reason,
+        (json_extract(p.derived, '$.ready_containers')) || '/' || (json_extract(p.derived, '$.total_containers')) AS ready,
+        json_extract(p.derived, '$.ready_containers')          AS ready_containers,
+        json_extract(p.derived, '$.total_containers')          AS total_containers,
+        json_extract(p.derived, '$.restarts')                  AS restarts,
+        json_extract(p.derived, '$.last_restart_at')           AS last_restart_at,
+        json_extract(p.derived, '$.last_termination_reason')   AS last_termination_reason,
         p.node_name                                            AS node,
-        p.body ->> '$.status.podIP'                            AS pod_ip,
+        json_extract(p.body, '$.status.podIP')                 AS pod_ip,
         -- Walk Pod -> ReplicaSet -> Deployment and Pod -> Job -> CronJob. If ReplicaSets
         -- were not collected, fall back to stripping the pod-template-hash suffix.
         CASE
             WHEN o.owner_kind IS NOT NULL THEN o.owner_kind
             WHEN p.owner_kind = 'ReplicaSet' AND o.uid IS NULL
-                 AND p.labels ->> '$."pod-template-hash"' IS NOT NULL THEN 'Deployment'
+                 AND json_extract(p.labels, '$."pod-template-hash"') IS NOT NULL THEN 'Deployment'
             ELSE coalesce(p.owner_kind, 'Pod')
         END                                                    AS workload_kind,
         CASE
             WHEN o.owner_name IS NOT NULL THEN o.owner_name
             WHEN p.owner_kind = 'ReplicaSet' AND o.uid IS NULL
-                 AND p.labels ->> '$."pod-template-hash"' IS NOT NULL
+                 AND json_extract(p.labels, '$."pod-template-hash"') IS NOT NULL
                 THEN substr(p.owner_name, 1,
-                            length(p.owner_name) - length(p.labels ->> '$."pod-template-hash"') - 1)
+                            length(p.owner_name) - length(json_extract(p.labels, '$."pod-template-hash"')) - 1)
             ELSE coalesce(p.owner_name, p.name)
         END                                                    AS workload_name,
         p.owner_kind,
         p.owner_name,
-        p.body ->> '$.status.qosClass'                         AS qos_class,
-        p.body ->> '$.spec.serviceAccountName'                 AS service_account,
-        p.body ->> '$.spec.priorityClassName'                  AS priority_class,
-        p.derived ->> '$.cpu_request_m'                        AS cpu_request_m,
-        p.derived ->> '$.cpu_limit_m'                          AS cpu_limit_m,
-        p.derived ->> '$.mem_request_bytes'                    AS mem_request_bytes,
-        p.derived ->> '$.mem_limit_bytes'                      AS mem_limit_bytes,
-        p.derived ->> '$.images'                               AS images,
+        json_extract(p.body, '$.status.qosClass')              AS qos_class,
+        json_extract(p.body, '$.spec.serviceAccountName')      AS service_account,
+        json_extract(p.body, '$.spec.priorityClassName')       AS priority_class,
+        json_extract(p.derived, '$.cpu_request_m')             AS cpu_request_m,
+        json_extract(p.derived, '$.cpu_limit_m')               AS cpu_limit_m,
+        json_extract(p.derived, '$.mem_request_bytes')         AS mem_request_bytes,
+        json_extract(p.derived, '$.mem_limit_bytes')           AS mem_limit_bytes,
+        json_extract(p.derived, '$.images')                    AS images,
         p.labels,
         p.created_at,
-        p.body ->> '$.status.startTime'                        AS started_at,
-        p.body ->> '$.metadata.deletionTimestamp' IS NOT NULL  AS terminating,
+        json_extract(p.body, '$.status.startTime')             AS started_at,
+        json_extract(p.body, '$.metadata.deletionTimestamp') IS NOT NULL  AS terminating,
         p.uid,
         p.scanned_at
     FROM objects p
@@ -122,15 +122,15 @@ SELECT
     p.workload_kind,
     p.workload_name,
     p.environment, p.region, p.zone, p.ecosystem, p.cluster_kind, p.k8s_version,
-    c.value ->> '$.name'        AS container,
-    c.value ->> '$.type'        AS container_type,
-    c.value ->> '$.image'       AS image,
-    c.value ->> '$.registry'    AS registry,
-    c.value ->> '$.repository'  AS repository,
-    c.value ->> '$.tag'         AS tag,
-    c.value ->> '$.digest'      AS digest,
+    json_extract(c.value, '$.name') AS container,
+    json_extract(c.value, '$.type') AS container_type,
+    json_extract(c.value, '$.image') AS image,
+    json_extract(c.value, '$.registry') AS registry,
+    json_extract(c.value, '$.repository') AS repository,
+    json_extract(c.value, '$.tag') AS tag,
+    json_extract(c.value, '$.digest') AS digest,
     count(*)                    AS pod_count,
-    sum(c.value ->> '$.ready')  AS ready_pods,
+    sum(json_extract(c.value, '$.ready')) AS ready_pods,
     max(p.scanned_at)           AS scanned_at
 FROM v_pods p
 JOIN objects o ON o.cluster = p.cluster AND o.uid = p.uid
@@ -159,34 +159,34 @@ FROM (
     SELECT
         n.cluster,
         n.name,
-        n.derived ->> '$.status'                               AS status,
+        json_extract(n.derived, '$.status')                    AS status,
         n.ready_since,
-        coalesce(n.body ->> '$.spec.unschedulable', 0)         AS unschedulable,
-        n.derived ->> '$.roles'                                AS roles,
-        n.derived ->> '$.pressure'                             AS pressure,
-        n.body ->> '$.status.nodeInfo.kubeletVersion'          AS kubelet_version,
-        n.body ->> '$.status.nodeInfo.containerRuntimeVersion' AS container_runtime,
-        n.body ->> '$.status.nodeInfo.osImage'                 AS os_image,
-        n.body ->> '$.status.nodeInfo.kernelVersion'           AS kernel_version,
-        n.body ->> '$.status.nodeInfo.architecture'            AS arch,
-        n.derived ->> '$.internal_ip'                          AS internal_ip,
-        n.derived ->> '$.provider'                             AS provider,
-        n.derived ->> '$.instance_type'                        AS instance_type,
-        n.derived ->> '$.zone'                                 AS node_zone,
-        n.derived ->> '$.node_pool'                            AS node_pool,
-        n.derived ->> '$.cpu_capacity_m'                       AS cpu_capacity_m,
-        n.derived ->> '$.cpu_allocatable_m'                    AS cpu_allocatable_m,
-        n.derived ->> '$.mem_capacity_bytes'                   AS mem_capacity_bytes,
-        n.derived ->> '$.mem_allocatable_bytes'                AS mem_allocatable_bytes,
-        n.derived ->> '$.pods_capacity'                        AS pods_capacity,
+        coalesce(json_extract(n.body, '$.spec.unschedulable'), 0) AS unschedulable,
+        json_extract(n.derived, '$.roles')                     AS roles,
+        json_extract(n.derived, '$.pressure')                  AS pressure,
+        json_extract(n.body, '$.status.nodeInfo.kubeletVersion') AS kubelet_version,
+        json_extract(n.body, '$.status.nodeInfo.containerRuntimeVersion') AS container_runtime,
+        json_extract(n.body, '$.status.nodeInfo.osImage')      AS os_image,
+        json_extract(n.body, '$.status.nodeInfo.kernelVersion') AS kernel_version,
+        json_extract(n.body, '$.status.nodeInfo.architecture') AS arch,
+        json_extract(n.derived, '$.internal_ip')               AS internal_ip,
+        json_extract(n.derived, '$.provider')                  AS provider,
+        json_extract(n.derived, '$.instance_type')             AS instance_type,
+        json_extract(n.derived, '$.zone')                      AS node_zone,
+        json_extract(n.derived, '$.node_pool')                 AS node_pool,
+        json_extract(n.derived, '$.cpu_capacity_m')            AS cpu_capacity_m,
+        json_extract(n.derived, '$.cpu_allocatable_m')         AS cpu_allocatable_m,
+        json_extract(n.derived, '$.mem_capacity_bytes')        AS mem_capacity_bytes,
+        json_extract(n.derived, '$.mem_allocatable_bytes')     AS mem_allocatable_bytes,
+        json_extract(n.derived, '$.pods_capacity')             AS pods_capacity,
         coalesce(p.pod_count, 0)                               AS pod_count,
         coalesce(p.cpu_requested_m, 0)                         AS cpu_requested_m,
-        round(100.0 * p.cpu_requested_m / nullif(n.derived ->> '$.cpu_allocatable_m', 0), 1)
+        round(100.0 * p.cpu_requested_m / nullif(json_extract(n.derived, '$.cpu_allocatable_m'), 0), 1)
                                                                AS cpu_requested_pct,
         coalesce(p.mem_requested_bytes, 0)                     AS mem_requested_bytes,
-        round(100.0 * p.mem_requested_bytes / nullif(n.derived ->> '$.mem_allocatable_bytes', 0), 1)
+        round(100.0 * p.mem_requested_bytes / nullif(json_extract(n.derived, '$.mem_allocatable_bytes'), 0), 1)
                                                                AS mem_requested_pct,
-        n.body -> '$.spec.taints'                              AS taints,
+        json_extract(n.body, '$.spec.taints')                   AS taints,
         coalesce(json_array_length(n.body, '$.spec.taints'), 0) AS taint_count,
         n.labels,
         n.created_at,
@@ -196,8 +196,8 @@ FROM (
     LEFT JOIN (
         SELECT cluster, node_name,
                count(*)                               AS pod_count,
-               sum(derived ->> '$.cpu_request_m')     AS cpu_requested_m,
-               sum(derived ->> '$.mem_request_bytes') AS mem_requested_bytes
+               sum(json_extract(derived, '$.cpu_request_m')) AS cpu_requested_m,
+               sum(json_extract(derived, '$.mem_request_bytes')) AS mem_requested_bytes
         FROM objects
         WHERE api_group = '' AND kind = 'Pod' AND phase NOT IN ('Succeeded', 'Failed')
         GROUP BY cluster, node_name
@@ -215,13 +215,13 @@ FROM (
         w.namespace,
         w.kind,
         w.name,
-        w.derived ->> '$.desired'         AS desired,
-        w.derived ->> '$.ready_replicas'  AS ready,
-        w.derived ->> '$.available'       AS available,
-        w.derived ->> '$.updated'         AS updated,
-        w.derived ->> '$.healthy'         AS healthy,
-        coalesce(w.derived ->> '$.paused', 0) AS paused,
-        w.derived ->> '$.images'          AS images,
+        json_extract(w.derived, '$.desired') AS desired,
+        json_extract(w.derived, '$.ready_replicas') AS ready,
+        json_extract(w.derived, '$.available') AS available,
+        json_extract(w.derived, '$.updated') AS updated,
+        json_extract(w.derived, '$.healthy') AS healthy,
+        coalesce(json_extract(w.derived, '$.paused'), 0) AS paused,
+        json_extract(w.derived, '$.images') AS images,
         w.labels,
         w.created_at,
         w.uid,
@@ -240,15 +240,15 @@ FROM (
         c.namespace,
         c.name,
         c.phase,
-        c.body ->> '$.spec.storageClassName'           AS storage_class,
-        c.body ->> '$.spec.resources.requests.storage' AS requested,
-        c.body ->> '$.status.capacity.storage'         AS capacity,
-        c.derived ->> '$.requested_bytes'              AS requested_bytes,
-        c.derived ->> '$.capacity_bytes'               AS capacity_bytes,
-        c.body ->> '$.spec.volumeName'                 AS volume,
+        json_extract(c.body, '$.spec.storageClassName') AS storage_class,
+        json_extract(c.body, '$.spec.resources.requests.storage') AS requested,
+        json_extract(c.body, '$.status.capacity.storage') AS capacity,
+        json_extract(c.derived, '$.requested_bytes')   AS requested_bytes,
+        json_extract(c.derived, '$.capacity_bytes')    AS capacity_bytes,
+        json_extract(c.body, '$.spec.volumeName')      AS volume,
         (SELECT group_concat(m.value, ', ') FROM json_each(c.body, '$.spec.accessModes') m)
                                                        AS access_modes,
-        c.body ->> '$.spec.volumeMode'                 AS volume_mode,
+        json_extract(c.body, '$.spec.volumeMode')      AS volume_mode,
         (SELECT group_concat(p.name, ', ')
            FROM objects p, json_each(p.derived, '$.pvcs') j
           WHERE p.cluster = c.cluster AND p.api_group = '' AND p.kind = 'Pod'
@@ -270,14 +270,14 @@ FROM (
         v.cluster,
         v.name,
         v.phase,
-        v.body ->> '$.spec.storageClassName'              AS storage_class,
-        v.body ->> '$.spec.capacity.storage'              AS capacity,
-        v.derived ->> '$.capacity_bytes'                  AS capacity_bytes,
-        v.body ->> '$.spec.persistentVolumeReclaimPolicy' AS reclaim_policy,
-        v.body ->> '$.spec.claimRef.namespace'            AS claim_namespace,
-        v.body ->> '$.spec.claimRef.name'                 AS claim_name,
-        v.body ->> '$.spec.csi.driver'                    AS csi_driver,
-        v.body ->> '$.spec.csi.volumeHandle'              AS volume_handle,
+        json_extract(v.body, '$.spec.storageClassName')   AS storage_class,
+        json_extract(v.body, '$.spec.capacity.storage')   AS capacity,
+        json_extract(v.derived, '$.capacity_bytes')       AS capacity_bytes,
+        json_extract(v.body, '$.spec.persistentVolumeReclaimPolicy') AS reclaim_policy,
+        json_extract(v.body, '$.spec.claimRef.namespace') AS claim_namespace,
+        json_extract(v.body, '$.spec.claimRef.name')      AS claim_name,
+        json_extract(v.body, '$.spec.csi.driver')         AS csi_driver,
+        json_extract(v.body, '$.spec.csi.volumeHandle')   AS volume_handle,
         (SELECT group_concat(m.value, ', ') FROM json_each(v.body, '$.spec.accessModes') m)
                                                           AS access_modes,
         v.labels,
@@ -297,17 +297,17 @@ FROM (
         s.cluster,
         s.namespace,
         s.name,
-        s.body ->> '$.spec.type'      AS type,
-        s.body ->> '$.spec.clusterIP' AS cluster_ip,
-        (SELECT group_concat(coalesce(i.value ->> '$.ip', i.value ->> '$.hostname'), ', ')
+        json_extract(s.body, '$.spec.type') AS type,
+        json_extract(s.body, '$.spec.clusterIP') AS cluster_ip,
+        (SELECT group_concat(coalesce(json_extract(i.value, '$.ip'), json_extract(i.value, '$.hostname')), ', ')
            FROM json_each(s.body, '$.status.loadBalancer.ingress') i) AS load_balancer,
         (SELECT group_concat(e.value, ', ') FROM json_each(s.body, '$.spec.externalIPs') e)
                                       AS external_ips,
         (SELECT group_concat(
-                    (pt.value ->> '$.port') || '/' || coalesce(pt.value ->> '$.protocol', 'TCP')
-                    || coalesce('→' || (pt.value ->> '$.targetPort'), ''), ', ')
+                    (json_extract(pt.value, '$.port')) || '/' || coalesce(json_extract(pt.value, '$.protocol'), 'TCP')
+                    || coalesce('→' || (json_extract(pt.value, '$.targetPort')), ''), ', ')
            FROM json_each(s.body, '$.spec.ports') pt) AS ports,
-        s.body -> '$.spec.selector'   AS selector,
+        json_extract(s.body, '$.spec.selector') AS selector,
         s.labels,
         s.created_at,
         s.uid,
@@ -324,16 +324,16 @@ FROM (
     SELECT
         i.cluster,
         i.namespace,
-        coalesce(r.value ->> '$.host', '*')                  AS hostname,
-        coalesce(p.value ->> '$.path', '/')                  AS path,
+        coalesce(json_extract(r.value, '$.host'), '*')       AS hostname,
+        coalesce(json_extract(p.value, '$.path'), '/')       AS path,
         'Ingress'                                            AS via_kind,
         i.name                                               AS via_name,
-        i.body ->> '$.spec.ingressClassName'                 AS via_parent,
-        p.value ->> '$.backend.service.name'                 AS service,
-        coalesce(p.value ->> '$.backend.service.port.number',
-                 p.value ->> '$.backend.service.port.name')  AS port,
+        json_extract(i.body, '$.spec.ingressClassName')      AS via_parent,
+        json_extract(p.value, '$.backend.service.name')      AS service,
+        coalesce(json_extract(p.value, '$.backend.service.port.number'),
+                 json_extract(p.value, '$.backend.service.port.name')) AS port,
         EXISTS (SELECT 1 FROM json_each(i.body, '$.spec.tls') t, json_each(t.value, '$.hosts') h
-                 WHERE h.value = r.value ->> '$.host')       AS tls,
+                 WHERE h.value = json_extract(r.value, '$.host')) AS tls,
         i.uid
     FROM objects i
     JOIN json_each(i.body, '$.spec.rules') r
@@ -344,15 +344,15 @@ FROM (
         rt.cluster,
         rt.namespace,
         coalesce(h.value, '*'),
-        coalesce(ru.value ->> '$.matches[0].path.value',
-                 ru.value ->> '$.matches[0].method.service', '/'),
+        coalesce(json_extract(ru.value, '$.matches[0].path.value'),
+                 json_extract(ru.value, '$.matches[0].method.service'), '/'),
         rt.kind,
         rt.name,
-        (SELECT group_concat(coalesce(pr.value ->> '$.namespace', rt.namespace) || '/'
-                             || (pr.value ->> '$.name'), ', ')
+        (SELECT group_concat(coalesce(json_extract(pr.value, '$.namespace'), rt.namespace) || '/'
+                             || (json_extract(pr.value, '$.name')), ', ')
            FROM json_each(rt.body, '$.spec.parentRefs') pr),
-        b.value ->> '$.name',
-        b.value ->> '$.port',
+        json_extract(b.value, '$.name'),
+        json_extract(b.value, '$.port'),
         NULL,  -- TLS terminates on the Gateway listener; see v_gateways
         rt.uid
     FROM objects rt
@@ -371,18 +371,18 @@ FROM (
         g.cluster,
         g.namespace,
         g.name,
-        g.body ->> '$.spec.gatewayClassName' AS class,
-        (SELECT group_concat((l.value ->> '$.name') || ' ' || (l.value ->> '$.protocol') || ':'
-                             || (l.value ->> '$.port')
-                             || coalesce(' ' || (l.value ->> '$.hostname'), ''), ', ')
+        json_extract(g.body, '$.spec.gatewayClassName') AS class,
+        (SELECT group_concat((json_extract(l.value, '$.name')) || ' ' || (json_extract(l.value, '$.protocol')) || ':'
+                             || (json_extract(l.value, '$.port'))
+                             || coalesce(' ' || (json_extract(l.value, '$.hostname')), ''), ', ')
            FROM json_each(g.body, '$.spec.listeners') l) AS listeners,
-        (SELECT group_concat(a.value ->> '$.value', ', ')
+        (SELECT group_concat(json_extract(a.value, '$.value'), ', ')
            FROM json_each(g.body, '$.status.addresses') a) AS addresses,
-        (SELECT c.value ->> '$.status' FROM json_each(g.body, '$.status.conditions') c
-          WHERE c.value ->> '$.type' = 'Accepted') AS accepted,
-        (SELECT c.value ->> '$.status' FROM json_each(g.body, '$.status.conditions') c
-          WHERE c.value ->> '$.type' = 'Programmed') AS programmed,
-        (SELECT sum(l.value ->> '$.attachedRoutes')
+        (SELECT json_extract(c.value, '$.status') FROM json_each(g.body, '$.status.conditions') c
+          WHERE json_extract(c.value, '$.type') = 'Accepted') AS accepted,
+        (SELECT json_extract(c.value, '$.status') FROM json_each(g.body, '$.status.conditions') c
+          WHERE json_extract(c.value, '$.type') = 'Programmed') AS programmed,
+        (SELECT sum(json_extract(l.value, '$.attachedRoutes'))
            FROM json_each(g.body, '$.status.listeners') l) AS attached_routes,
         g.labels,
         g.created_at,
@@ -404,31 +404,31 @@ FROM (
         f.name,
         f.ready,
         f.ready_reason,
-        f.derived ->> '$.ready_message'                    AS ready_message,
+        json_extract(f.derived, '$.ready_message')         AS ready_message,
         f.ready_since,
-        coalesce(f.body ->> '$.spec.suspend', 0)           AS suspended,
-        f.derived ->> '$.last_reconciled_at'               AS last_reconciled_at,
-        coalesce(f.body ->> '$.status.lastAppliedRevision',
-                 f.body ->> '$.status.artifact.revision',
-                 f.body ->> '$.status.lastAttemptedRevision') AS revision,
-        coalesce((f.body ->> '$.spec.sourceRef.kind') || '/' || (f.body ->> '$.spec.sourceRef.name'),
-                 (f.body ->> '$.spec.chart.spec.sourceRef.kind') || '/'
-                     || (f.body ->> '$.spec.chart.spec.sourceRef.name'),
-                 (f.body ->> '$.spec.chartRef.kind') || '/' || (f.body ->> '$.spec.chartRef.name'))
+        coalesce(json_extract(f.body, '$.spec.suspend'), 0) AS suspended,
+        json_extract(f.derived, '$.last_reconciled_at')    AS last_reconciled_at,
+        coalesce(json_extract(f.body, '$.status.lastAppliedRevision'),
+                 json_extract(f.body, '$.status.artifact.revision'),
+                 json_extract(f.body, '$.status.lastAttemptedRevision')) AS revision,
+        coalesce((json_extract(f.body, '$.spec.sourceRef.kind')) || '/' || (json_extract(f.body, '$.spec.sourceRef.name')),
+                 (json_extract(f.body, '$.spec.chart.spec.sourceRef.kind')) || '/'
+                     || (json_extract(f.body, '$.spec.chart.spec.sourceRef.name')),
+                 (json_extract(f.body, '$.spec.chartRef.kind')) || '/' || (json_extract(f.body, '$.spec.chartRef.name')))
                                                            AS source,
-        f.body ->> '$.spec.url'                            AS url,
-        f.body ->> '$.spec.type'                           AS source_type,
-        f.body ->> '$.spec.path'                           AS path,
+        json_extract(f.body, '$.spec.url')                 AS url,
+        json_extract(f.body, '$.spec.type')                AS source_type,
+        json_extract(f.body, '$.spec.path')                AS path,
         CASE f.kind
-            WHEN 'HelmRelease' THEN f.body ->> '$.spec.chart.spec.chart'
-            WHEN 'HelmChart'   THEN f.body ->> '$.spec.chart'
+            WHEN 'HelmRelease' THEN json_extract(f.body, '$.spec.chart.spec.chart')
+            WHEN 'HelmChart'   THEN json_extract(f.body, '$.spec.chart')
         END                                                AS chart,
         CASE f.kind
-            WHEN 'HelmRelease' THEN coalesce(f.body ->> '$.status.history[0].chartVersion',
-                                             f.body ->> '$.spec.chart.spec.version')
-            WHEN 'HelmChart'   THEN f.body ->> '$.spec.version'
+            WHEN 'HelmRelease' THEN coalesce(json_extract(f.body, '$.status.history[0].chartVersion'),
+                                             json_extract(f.body, '$.spec.chart.spec.version'))
+            WHEN 'HelmChart'   THEN json_extract(f.body, '$.spec.version')
         END                                                AS chart_version,
-        f.body ->> '$.spec.interval'                       AS interval,
+        json_extract(f.body, '$.spec.interval')            AS interval,
         f.labels,
         f.created_at,
         f.uid,
@@ -448,17 +448,17 @@ FROM (
         c.namespace,
         c.name,
         (SELECT group_concat(d.value, ', ') FROM json_each(c.body, '$.spec.dnsNames') d) AS dns_names,
-        c.body ->> '$.spec.commonName'                     AS common_name,
-        coalesce(c.body ->> '$.spec.issuerRef.kind', 'Issuer') || '/'
-            || (c.body ->> '$.spec.issuerRef.name')        AS issuer,
-        c.body ->> '$.spec.secretName'                     AS secret_name,
+        json_extract(c.body, '$.spec.commonName')          AS common_name,
+        coalesce(json_extract(c.body, '$.spec.issuerRef.kind'), 'Issuer') || '/'
+            || (json_extract(c.body, '$.spec.issuerRef.name')) AS issuer,
+        json_extract(c.body, '$.spec.secretName')          AS secret_name,
         c.ready,
         c.ready_reason,
-        c.derived ->> '$.ready_message'                    AS ready_message,
+        json_extract(c.derived, '$.ready_message')         AS ready_message,
         c.ready_since,
-        c.body ->> '$.status.notAfter'                     AS not_after,
-        c.body ->> '$.status.renewalTime'                  AS renewal_time,
-        round(julianday(c.body ->> '$.status.notAfter') - julianday(c.scanned_at), 1)
+        json_extract(c.body, '$.status.notAfter')          AS not_after,
+        json_extract(c.body, '$.status.renewalTime')       AS renewal_time,
+        round(julianday(json_extract(c.body, '$.status.notAfter')) - julianday(c.scanned_at), 1)
                                                            AS days_to_expiry,
         c.labels,
         c.created_at,
@@ -480,16 +480,16 @@ FROM (
            last_success_at AS since
       FROM clusters WHERE status <> 'ok'
     UNION ALL
-    SELECT cluster, derived ->> '$.problem.severity', 'Pod', namespace, name,
-           derived ->> '$.problem.reason', derived ->> '$.problem.message', derived ->> '$.problem.since'
+    SELECT cluster, json_extract(derived, '$.problem.severity'), 'Pod', namespace, name,
+           json_extract(derived, '$.problem.reason'), json_extract(derived, '$.problem.message'), json_extract(derived, '$.problem.since')
       FROM objects
      WHERE api_group = '' AND kind = 'Pod' AND json_type(derived, '$.problem') = 'object'
     UNION ALL
-    SELECT cluster, 'critical', 'Node', NULL, name, 'NotReady', derived ->> '$.ready_message', ready_since
+    SELECT cluster, 'critical', 'Node', NULL, name, 'NotReady', json_extract(derived, '$.ready_message'), ready_since
       FROM objects WHERE api_group = '' AND kind = 'Node' AND coalesce(ready, 'Unknown') <> 'True'
     UNION ALL
-    SELECT cluster, 'warning', 'Node', NULL, name, derived ->> '$.pressure', NULL, NULL
-      FROM objects WHERE api_group = '' AND kind = 'Node' AND derived ->> '$.pressure' IS NOT NULL
+    SELECT cluster, 'warning', 'Node', NULL, name, json_extract(derived, '$.pressure'), NULL, NULL
+      FROM objects WHERE api_group = '' AND kind = 'Node' AND json_extract(derived, '$.pressure') IS NOT NULL
     UNION ALL
     -- PVCs. A Pending claim of a WaitForFirstConsumer class that no pod uses yet is normal.
     SELECT p.cluster, CASE p.phase WHEN 'Lost' THEN 'critical' ELSE 'warning' END,
@@ -504,7 +504,7 @@ FROM (
      WHERE p.phase = 'Lost'
         OR (p.phase = 'Pending'
             AND (julianday(p.scanned_at) - julianday(p.created_at)) * 1440 > 5
-            AND NOT (coalesce(sc.body ->> '$.volumeBindingMode', '') = 'WaitForFirstConsumer'
+            AND NOT (coalesce(json_extract(sc.body, '$.volumeBindingMode'), '') = 'WaitForFirstConsumer'
                      AND p.used_by IS NULL))
     UNION ALL
     SELECT cluster, 'warning', kind, namespace, name, 'Unavailable',
@@ -513,8 +513,8 @@ FROM (
       FROM v_workloads WHERE healthy = 0 AND desired > 0 AND paused = 0
     UNION ALL
     SELECT cluster, 'warning', 'Job', namespace, name,
-           coalesce(derived ->> '$.failed_reason', 'Failed'), derived ->> '$.ready_message', NULL
-      FROM objects WHERE api_group = 'batch' AND kind = 'Job' AND derived ->> '$.failed' = 1
+           coalesce(json_extract(derived, '$.failed_reason'), 'Failed'), json_extract(derived, '$.ready_message'), NULL
+      FROM objects WHERE api_group = 'batch' AND kind = 'Job' AND json_extract(derived, '$.failed') = 1
     UNION ALL
     -- Flux: not Ready is a problem, suspended or not.
     SELECT cluster, CASE ready WHEN 'False' THEN 'critical' ELSE 'warning' END, kind, namespace, name,
@@ -549,14 +549,14 @@ FROM (
            CASE WHEN accepted IS NOT 'True' THEN 'NotAccepted' ELSE 'NotProgrammed' END, NULL, NULL
       FROM v_gateways WHERE accepted IS NOT 'True' OR programmed IS NOT 'True'
     UNION ALL
-    SELECT r.cluster, 'warning', r.kind, r.namespace, r.name, c.value ->> '$.reason',
-           c.value ->> '$.message', c.value ->> '$.lastTransitionTime'
+    SELECT r.cluster, 'warning', r.kind, r.namespace, r.name, json_extract(c.value, '$.reason'),
+           json_extract(c.value, '$.message'), json_extract(c.value, '$.lastTransitionTime')
       FROM objects r
       JOIN json_each(r.body, '$.status.parents') pa
       JOIN json_each(pa.value, '$.conditions') c
      WHERE r.api_group = 'gateway.networking.k8s.io'
        AND r.kind IN ('HTTPRoute', 'GRPCRoute', 'TLSRoute', 'TCPRoute', 'UDPRoute')
-       AND c.value ->> '$.type' IN ('Accepted', 'ResolvedRefs') AND c.value ->> '$.status' = 'False'
+       AND json_extract(c.value, '$.type') IN ('Accepted', 'ResolvedRefs') AND json_extract(c.value, '$.status') = 'False'
 ) base
 LEFT JOIN v_cluster_dims d ON d.cluster = base.cluster;
 

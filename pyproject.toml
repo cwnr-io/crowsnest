@@ -3,7 +3,7 @@ name = "crowsnest"
 version = "0.1.0"
 description = "Kubernetes inventory scanner: what runs where, and in what state."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 dependencies = [
     "kubernetes>=37",
     "pydantic>=2.7",
@@ -31,7 +31,7 @@ markers = ["network: tests that open sockets (unreachable/timeout classification
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]

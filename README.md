@@ -9,6 +9,8 @@ everything into a single **SQLite** file. You browse that file with whatever you
 
 ## Quick start
 
+Requires Python ≥ 3.10 and SQLite ≥ 3.31 (the system library Python uses). Tested on Python 3.10 with Debian 12 (SQLite 3.40) and Ubuntu 22.04 (SQLite 3.37), and on Python 3.14.
+
 ```bash
 uv sync                                   # or: python -m venv .venv && pip install -e .
 cp crowsnest.example.yaml crowsnest.yaml  # list your clusters
@@ -78,6 +80,8 @@ How a rescan updates the data:
 
 ## Database
 
+SQL uses `json_extract(col, '$.path')` rather than `col ->> '$.path'`, because the operators need SQLite 3.38. Ad-hoc queries can use either if your SQLite is newer.
+
 Tables: `clusters`, `resources` (last outcome per cluster × type), `objects` (one row per object,
 with the full sanitized JSON in `body`), and `scans`.
 
@@ -123,7 +127,7 @@ WHERE repository = 'acme/api' GROUP BY 1, 2, 3, 4;
 SELECT cluster, name, cpu_requested_pct, mem_requested_pct FROM v_nodes ORDER BY cpu_requested_pct DESC;
 
 -- Anything with a label
-SELECT cluster, kind, namespace, name FROM v_objects WHERE labels ->> '$.team' = 'payments';
+SELECT cluster, kind, namespace, name FROM v_objects WHERE json_extract(labels, '$.team') = 'payments';
 ```
 
 ## Architecture
