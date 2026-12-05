@@ -1,0 +1,40 @@
+# Crowsnest scan config. Copy to crowsnest.yaml and adjust.
+#   crowsnest validate crowsnest.yaml
+#   crowsnest scan crowsnest.yaml --db crowsnest.db
+
+defaults:
+  timeout: 15s            # connect + probe timeout per cluster
+  request_timeout: 60s    # per LIST page
+  deadline: 10m           # whole-cluster budget; a hung cluster is reported as timeout
+  page_size: 500
+  parallel: 8             # clusters scanned at once (scan -p overrides)
+  labels:                 # merged into every cluster's labels
+    owner: platform
+    ecosystem: shop
+
+# Every cluster must end up with these labels (after merging defaults.labels).
+# They become filterable columns in every view; `kind` is exposed as `cluster_kind`.
+required_labels: [region, environment, ecosystem, zone, kind]
+
+# Built-in resource sets: core, storage, network, gateway-api, flux, cert-manager.
+# Missing CRDs are recorded as `not_installed`; that is not an error.
+presets: [core, storage, network, gateway-api, flux, cert-manager]
+
+# Anything else, including any CRD. `version` is optional: the cluster's preferred
+# version is used. Find group/kind with: crowsnest discover crowsnest.yaml -c <cluster>
+resources:
+  - {group: monitoring.coreos.com, kind: ServiceMonitor}
+
+exclude:
+  - {kind: ReplicaSet}    # pods still resolve to their Deployment via pod-template-hash
+
+clusters:
+  - name: prod-eu
+    kubeconfig: ~/kubeconfigs/prod-eu.yaml   # relative paths are relative to this file
+    context: admin@prod-eu                   # optional, default: current-context
+    labels: {environment: prod, region: eu-west-1, zone: eu-west-1a, kind: eks}
+
+  - name: dev
+    kubeconfig: ~/kubeconfigs/dev.yaml
+    labels: {environment: dev, region: eu-west-1, zone: eu-west-1b, kind: kind}
+    timeout: 5s
